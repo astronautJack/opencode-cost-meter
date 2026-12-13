@@ -1,22 +1,26 @@
 # opencode-cost-meter
 
-DeepSeek 实时费用、余额与峰谷时段，显示在 OpenCode Desktop 2.x 底部状态栏。
+DeepSeek 的实时费用、余额和峰谷时段，收在 OpenCode Desktop 2.x 会话标题栏右侧的一枚低调状态 chip 里。
 
-这是 [dsh-cost-meter](https://github.com/Han-1413141/dsh-cost-meter) 的精简版：只保留 DeepSeek 官方 API 的实时显示，不做账本、模型价格编辑、订阅额度或历史统计。
+![header chip](preview-chip.png)
 
-![status bar](preview-bar.png)
+这不是账单面板，也不是一直占位的状态栏。它只在会话里出现，默认是灰色小字：
 
-- **Today**：北京时间当天通过官方 `deepseek` provider 消耗的 tokens 与估算人民币费用。
-- **Balance**：`GET https://api.deepseek.com/user/balance` 的账户余额；点击打开 DeepSeek 开放平台。
-- **Off-peak / Peak**：北京时间工作日 09:00–12:00、14:00–18:00 为峰时，其余时间（含周末和法定节假日）为谷时；显示下一次切换的倒计时、时间和进度。
-- 每 5 秒刷新一次用量，余额每 60 秒刷新一次；窗口重新获得焦点时也会刷新。
-- 配色全部取自 OpenCode 当前主题的 CSS token；在 GitHub 主题下就是 GitHub Dark/Light 的蓝色、黄色和绿色。
+- `¥4.03`：北京时间今天通过官方 `deepseek` provider 产生的估算费用。
+- `¥106.4`：DeepSeek 开放平台余额。
+- `• 4h 20m`：距离下一次峰谷切换的倒计时；峰时圆点会变成暗黄色。
 
-## 为什么是状态栏
+悬停 chip 可以看到完整的今日 tokens、调用次数、费用、余额和下一次切换时间。每 5 秒刷新一次，窗口重新获得焦点时也会刷新。
 
-OpenCode Desktop 的会话界面已经把标题、上下文和操作放在会话头部，左下角又属于会话列表。再放一张浮动卡片会遮挡内容，也会重复 DSH 的宿主布局。
+## 设计取向
 
-所以这里使用 OpenCode 的 `window.bottom` slot：一条 30px 高、与窗口同宽的状态栏，放在输入框和内容下方。它不覆盖会话，不需要打开侧栏，也不会和已有的 token/费用显示抢位置；窄窗口会自动收起标签和进度条。
+费用不是会话里的主角，所以这版刻意做得安静：
+
+- 放在 `session.header` slot，与会话标题、分支和原有 token/费用信息同一行。
+- 默认无底色、无边框、无强调色；悬停才出现浅色背景和边框。
+- 不使用蓝色。费用和余额用正文灰白，只有峰时圆点和余额警告使用低饱和的暗黄色。
+- 标题空间不够时，OpenCode 传入 `compact`，chip 自动缩成只显示费用。
+- 不覆盖会话、不占用输入框、不在窗口底部拉一条长条。
 
 ## 安装
 
@@ -36,12 +40,11 @@ opencode plugin remove opencode-cost-meter
 
 ## 使用
 
-状态栏默认显示。命令面板里有两个命令：
+chip 默认显示。命令面板里有一个手动刷新命令：
 
-- `Show/hide the DeepSeek status bar` / 显示/隐藏 DeepSeek 状态栏
-- `Refresh the DeepSeek status bar` / 立即刷新
+- `Refresh DeepSeek cost` / `刷新 DeepSeek 费用`
 
-设置页会自动隐藏状态栏。悬停状态栏可以看到精确 tokens、调用次数和余额。
+设置页没有会话标题栏，因此 chip 不会出现。
 
 ## 数据与隐私
 
@@ -75,6 +78,15 @@ DEEPSEEK_HOLIDAYS=2026-12-25,2027-01-01
 | `OPENCODE_DB` | 自定义 OpenCode 数据库路径 |
 | `DEEPSEEK_HOLIDAYS` | 追加法定节假日日期 |
 
+## 颜色
+
+所有颜色取自 OpenCode 当前主题的 CSS token。在 GitHub 主题下：
+
+- 正文/费用：GitHub Dark `#c9d1d9`，Light `#24292f`
+- 次要文字：`#8b949e` / `#57606a`
+- 峰时和警告：GitHub 的 attention 黄 `#e3b341` / `#9a6700`
+- 不使用链接蓝作为装饰色。
+
 ## 开发
 
 仓库只提交构建好的 `dist/`，`package.json` 里不放 `scripts` 和 `devDependencies`。原因是 OpenCode 2.5.1 的 `plugin add` 在安装 Git 依赖时会执行 npm 的 git preparation；桌面版内置的 npm 在这一步会错误地重新进入 OpenCode CLI。保持清单最小、预构建产物完整，`opencode plugin add github:...` 就不再触发这一步。
@@ -88,7 +100,7 @@ npm install --no-save @opencode/plugin@2.5.1 @opencode/client@2.5.1 \
 ./build.sh
 ```
 
-`dist/gui-experimental.cjs` 是 GUI 插件包（必须提交），`dist/server.js` 是极小的服务端入口。GUI 使用 `@opencode/plugin/gui` 的 `window.bottom` slot；费用和余额在 Electron 主进程中读取，经 Ipc 传给窗口。
+`dist/gui-experimental.cjs` 是 GUI 插件包（必须提交），`dist/server.js` 是极小的服务端入口。GUI 使用 `@opencode/plugin/gui` 的 `session.header` slot；费用和余额在 Electron 主进程中读取，经 Ipc 传给窗口。
 
 ## 已知限制
 
