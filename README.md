@@ -1,24 +1,22 @@
 # opencode-cost-meter
 
-DeepSeek 实时费用、余额与峰谷时段，显示在 OpenCode Desktop 2.x 左下角。
+DeepSeek 实时费用、余额与峰谷时段，显示在 OpenCode Desktop 2.x 底部状态栏。
 
-这是 [dsh-cost-meter](https://github.com/Han-1413141/dsh-cost-meter) 的精简版：只保留 DeepSeek 官方 API 的三行实时显示，不做账本、模型价格编辑、订阅额度或历史统计。
+这是 [dsh-cost-meter](https://github.com/Han-1413141/dsh-cost-meter) 的精简版：只保留 DeepSeek 官方 API 的实时显示，不做账本、模型价格编辑、订阅额度或历史统计。
 
-![preview](preview-card.png)
-
-> 示意图；实际主题颜色跟随 OpenCode Desktop。
-
-```
-Today   43.3M tokens                    ¥3.30
-Balance ↗                               ¥107.1 ⚠
-● Off-peak  In 4h 29m            09:00 · Peak
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-```
+![status bar](preview-bar.png)
 
 - **Today**：北京时间当天通过官方 `deepseek` provider 消耗的 tokens 与估算人民币费用。
 - **Balance**：`GET https://api.deepseek.com/user/balance` 的账户余额；点击打开 DeepSeek 开放平台。
-- **Off-peak / Peak**：北京时间工作日 09:00–12:00、14:00–18:00 为峰时，其余时间（含周末和法定节假日）为谷时；显示下一次切换的倒计时和进度。
+- **Off-peak / Peak**：北京时间工作日 09:00–12:00、14:00–18:00 为峰时，其余时间（含周末和法定节假日）为谷时；显示下一次切换的倒计时、时间和进度。
 - 每 5 秒刷新一次用量，余额每 60 秒刷新一次；窗口重新获得焦点时也会刷新。
+- 配色全部取自 OpenCode 当前主题的 CSS token；在 GitHub 主题下就是 GitHub Dark/Light 的蓝色、黄色和绿色。
+
+## 为什么是状态栏
+
+OpenCode Desktop 的会话界面已经把标题、上下文和操作放在会话头部，左下角又属于会话列表。再放一张浮动卡片会遮挡内容，也会重复 DSH 的宿主布局。
+
+所以这里使用 OpenCode 的 `window.bottom` slot：一条 30px 高、与窗口同宽的状态栏，放在输入框和内容下方。它不覆盖会话，不需要打开侧栏，也不会和已有的 token/费用显示抢位置；窄窗口会自动收起标签和进度条。
 
 ## 安装
 
@@ -30,28 +28,20 @@ opencode plugin add github:astronautJack/opencode-cost-meter
 
 安装后重启 OpenCode Desktop（GUI 插件由桌面端主进程加载）。
 
-不安装 CLI 也可以手动在 `~/.config/opencode/opencode.json` 的 `plugins` 中加入：
-
-```json
-{
-  "plugins": ["github:astronautJack/opencode-cost-meter"]
-}
-```
-
 卸载：
 
 ```sh
 opencode plugin remove opencode-cost-meter
 ```
 
-## 显示位置
+## 使用
 
-左下角浮动卡片，默认展开。悬停卡片右上角可收起成一行胶囊；命令面板里有：
+状态栏默认显示。命令面板里有两个命令：
 
-- `Toggle DeepSeek cost meter` / 显示/隐藏 DeepSeek 费用
-- `Refresh DeepSeek cost meter` / 刷新 DeepSeek 费用
+- `Show/hide the DeepSeek status bar` / 显示/隐藏 DeepSeek 状态栏
+- `Refresh the DeepSeek status bar` / 立即刷新
 
-设置页会自动隐藏卡片。
+设置页会自动隐藏状态栏。悬停状态栏可以看到精确 tokens、调用次数和余额。
 
 ## 数据与隐私
 
@@ -93,7 +83,14 @@ npm run typecheck
 npm run build
 ```
 
-`dist/gui-experimental.cjs` 是 GUI 插件包（必须提交），`dist/server.js` 是极小的服务端入口。GUI 使用 `@opencode/plugin/gui` 的 `window.bottom` slot，并通过 Solid Portal 固定到左下角；费用和余额在 Electron 主进程中读取，经 Ipc 传给窗口。
+`dist/gui-experimental.cjs` 是 GUI 插件包（必须提交），`dist/server.js` 是极小的服务端入口。GUI 使用 `@opencode/plugin/gui` 的 `window.bottom` slot；费用和余额在 Electron 主进程中读取，经 Ipc 传给窗口。
+
+## 已知限制
+
+- 只处理 OpenCode 中 provider id 为 `deepseek` 的官方 API 用量；`opencode-go`、SiliconFlow 等中转或第三方 DeepSeek 不计入。
+- 这是估算，不是官方账单；峰谷切换按请求创建时间计算。
+- 目前只在 macOS + OpenCode Desktop 2.5.1 上验证；Windows/Linux 未测试。
+- 内置节假日表到 2027 年；新一年安排公布后需要更新，或用 `DEEPSEEK_HOLIDAYS` 覆盖。
 
 ## License
 
