@@ -17,30 +17,14 @@
   "files": [
     "dist",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "preview-bar.png"
   ],
-  "scripts": {
-    "build": "vite build && esbuild src/server.ts --bundle --format=esm --platform=node --external:@opencode/plugin --outfile=dist/server.js",
-    "typecheck": "tsc --noEmit"
-  },
   "keywords": [
     "opencode",
     "opencode-plugin",
     "deepseek",
     "cost",
     "tokens"
-  ],
-  "engines": {
-    "node": ">=22"
-  },
-  "devDependencies": {
-    "@opencode/client": "2.5.1",
-    "@opencode/plugin": "2.5.1",
-    "@types/node": "^24.10.1",
-    "esbuild": "^0.28.2",
-    "solid-js": "^1.9.9",
-    "typescript": "^5.9.3",
-    "vite": "^8.4.2",
-    "vite-plugin-solid": "^2.11.10"
-  }
+  ]
 }

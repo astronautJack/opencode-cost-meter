@@ -1,5 +1,7 @@
 node_modules/
 scripts/
+package-lock.json
+preview.html
 .vite/
 *.log
 .DS_Store

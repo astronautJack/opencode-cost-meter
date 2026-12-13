@@ -77,10 +77,15 @@ DEEPSEEK_HOLIDAYS=2026-12-25,2027-01-01
 
 ## 开发
 
+仓库只提交构建好的 `dist/`，`package.json` 里不放 `scripts` 和 `devDependencies`。原因是 OpenCode 2.5.1 的 `plugin add` 在安装 Git 依赖时会执行 npm 的 git preparation；桌面版内置的 npm 在这一步会错误地重新进入 OpenCode CLI。保持清单最小、预构建产物完整，`opencode plugin add github:...` 就不再触发这一步。
+
+本地开发时用 `--no-save` 安装工具：
+
 ```sh
-npm install
-npm run typecheck
-npm run build
+npm install --no-save @opencode/plugin@2.5.1 @opencode/client@2.5.1 \
+  vite vite-plugin-solid solid-js typescript esbuild
+./check.sh
+./build.sh
 ```
 
 `dist/gui-experimental.cjs` 是 GUI 插件包（必须提交），`dist/server.js` 是极小的服务端入口。GUI 使用 `@opencode/plugin/gui` 的 `window.bottom` slot；费用和余额在 Electron 主进程中读取，经 Ipc 传给窗口。
