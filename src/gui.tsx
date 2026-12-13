@@ -12,10 +12,13 @@ import { snapshot } from "./data.js"
  */
 const CSS = `
 .ocm-chip {
+  appearance: none;
+  -webkit-appearance: none;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   height: 22px;
+  margin: 0;
   padding: 0 7px;
   border: 1px solid transparent;
   border-radius: 6px;
@@ -35,7 +38,7 @@ const CSS = `
 }
 
 .ocm-chip:focus-visible {
-  outline: 1px solid var(--v2-border-border-focus, #58a6ff);
+  outline: 1px solid var(--v2-text-text-muted, #8b949e);
   outline-offset: 1px;
   opacity: 1;
 }
