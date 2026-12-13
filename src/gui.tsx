@@ -28,9 +28,16 @@ const CSS = `
   letter-spacing: .005em;
   white-space: nowrap;
   user-select: none;
-  cursor: default;
+  cursor: pointer;
+  text-align: left;
   opacity: .82;
   transition: opacity .12s ease, background .12s ease, border-color .12s ease;
+}
+
+.ocm-chip:focus-visible {
+  outline: 1px solid var(--v2-border-border-focus, #58a6ff);
+  outline-offset: 1px;
+  opacity: 1;
 }
 
 .ocm-chip:hover {
@@ -158,6 +165,7 @@ interface ChipProps {
   readonly fallbackError: Accessor<string | null>
   readonly compact: Accessor<boolean>
   readonly zh: Accessor<boolean>
+  readonly onOpen: () => void
 }
 
 function Chip(props: ChipProps) {
@@ -220,15 +228,18 @@ function Chip(props: ChipProps) {
         formatClock(s.nextChangeAt) +
         (props.zh() ? "（北京时间）" : " Beijing"),
     )
+    parts.push(props.zh() ? "点击打开 DeepSeek 开放平台" : "Click to open the DeepSeek platform")
     return parts.join(" · ")
   }
 
   return (
-    <span
+    <button
+      type="button"
       class="ocm-chip"
       classList={{ "ocm-peak": peak(), "ocm-skeleton": loading() }}
       title={title()}
       aria-label={title()}
+      onClick={props.onOpen}
     >
       <Show when={!props.compact()} fallback={<span class="ocm-cost">{loading() || dbBroken() ? "—" : formatCost(status()!.todayCost)}</span>}>
         <span class="ocm-name">DeepSeek</span>
@@ -248,7 +259,7 @@ function Chip(props: ChipProps) {
           {loading() ? "" : formatCountdown(status()!.nextChangeAt, status()!.updatedAt)}
         </span>
       </Show>
-    </span>
+    </button>
   )
 }
 
@@ -294,6 +305,7 @@ export default Plugin.define({
           fallbackError={fallbackError}
           compact={() => input.compact}
           zh={zh}
+          onOpen={() => ctx.system.openExternal("https://platform.deepseek.com/")}
         />
       ),
     })

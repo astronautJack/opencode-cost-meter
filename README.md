@@ -10,7 +10,7 @@ DeepSeek 的实时费用、余额和峰谷时段，收在 OpenCode Desktop 2.x �
 - `¥106.4`：DeepSeek 开放平台余额。
 - `• 4h 20m`：距离下一次峰谷切换的倒计时；峰时圆点会变成暗黄色。
 
-悬停 chip 可以看到完整的今日 tokens、调用次数、费用、余额和下一次切换时间。每 5 秒刷新一次，窗口重新获得焦点时也会刷新。
+悬停 chip 可以看到完整的今日 tokens、调用次数、费用、余额和下一次切换时间；点击 chip 会在系统浏览器打开 [DeepSeek 开放平台](https://platform.deepseek.com/)。每 5 秒刷新一次，窗口重新获得焦点时也会刷新。
 
 ## 设计取向
 
@@ -40,7 +40,7 @@ opencode plugin remove opencode-cost-meter
 
 ## 使用
 
-chip 默认显示。命令面板里有一个手动刷新命令：
+chip 默认显示。点击 chip 打开 <https://platform.deepseek.com/>；命令面板里有一个手动刷新命令：
 
 - `Refresh DeepSeek cost` / `刷新 DeepSeek 费用`
 
