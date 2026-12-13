@@ -49,12 +49,6 @@ const CSS = `
   border-color: var(--v2-border-border-muted, #21262d);
 }
 
-.ocm-name {
-  color: var(--v2-text-text-faint, #6e7681);
-  font-size: 9.5px;
-  letter-spacing: .02em;
-}
-
 .ocm-cost {
   color: var(--v2-text-text-base, #c9d1d9);
   font-weight: 500;
@@ -70,16 +64,27 @@ const CSS = `
 }
 
 .ocm-dot {
-  width: 4px;
-  height: 4px;
+  box-sizing: border-box;
+  width: 5px;
+  height: 5px;
   flex: none;
+  border: 1px solid var(--v2-text-text-faint, #6e7681);
   border-radius: 999px;
-  background: var(--v2-text-text-faint, #6e7681);
+  background: transparent;
   opacity: .9;
 }
 
+.ocm-phase {
+  color: var(--v2-text-text-faint, #6e7681);
+}
+
 .ocm-chip.ocm-peak .ocm-dot {
+  border-color: var(--v2-orange-400, #e3b341);
   background: var(--v2-orange-400, #e3b341);
+}
+
+.ocm-chip.ocm-peak .ocm-phase {
+  color: var(--v2-orange-400, #e3b341);
 }
 
 .ocm-count {
@@ -245,7 +250,6 @@ function Chip(props: ChipProps) {
       onClick={props.onOpen}
     >
       <Show when={!props.compact()} fallback={<span class="ocm-cost">{loading() || dbBroken() ? "—" : formatCost(status()!.todayCost)}</span>}>
-        <span class="ocm-name">DeepSeek</span>
         <span class="ocm-cost">{loading() || dbBroken() ? "—" : formatCost(status()!.todayCost)}</span>
         <span class="ocm-sep">·</span>
         <span class="ocm-balance">
@@ -258,6 +262,7 @@ function Chip(props: ChipProps) {
         </Show>
         <span class="ocm-sep">·</span>
         <span class="ocm-dot" />
+        <span class="ocm-phase">{loading() ? "" : phase()}</span>
         <span class="ocm-count">
           {loading() ? "" : formatCountdown(status()!.nextChangeAt, status()!.updatedAt)}
         </span>
