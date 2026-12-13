@@ -4,6 +4,8 @@ DeepSeek 的实时费用、余额和峰谷时段，收在 OpenCode Desktop 2.x �
 
 ![header chip](preview-chip.png)
 
+图中是 PEAK 时段：chip 位于会话标题栏右侧，紧接在 OpenCode 原有的 `32万 · US$0.31` 之后。
+
 这不是账单面板，也不是一直占位的状态栏。它只在会话里出现，默认是灰色小字：
 
 - `¥4.36`：北京时间今天通过官方 `deepseek` provider 产生的估算费用。
