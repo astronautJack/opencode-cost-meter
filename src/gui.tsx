@@ -205,9 +205,7 @@ function Chip(props: ChipProps) {
 
   const phase = () => {
     if (loading()) return ""
-    return peak()
-      ? props.zh() ? "峰时" : "peak"
-      : props.zh() ? "谷时" : "off-peak"
+    return peak() ? "PEAK" : "OFF"
   }
 
   const title = () => {
