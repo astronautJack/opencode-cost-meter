@@ -156,7 +156,7 @@ function WarnIcon() {
 interface ChipProps {
   readonly status: Accessor<Status | undefined>
   readonly fallbackError: Accessor<string | null>
-  readonly compact: boolean
+  readonly compact: Accessor<boolean>
   readonly zh: Accessor<boolean>
 }
 
@@ -230,7 +230,7 @@ function Chip(props: ChipProps) {
       title={title()}
       aria-label={title()}
     >
-      <Show when={!props.compact} fallback={<span class="ocm-cost">{loading() || dbBroken() ? "—" : formatCost(status()!.todayCost)}</span>}>
+      <Show when={!props.compact()} fallback={<span class="ocm-cost">{loading() || dbBroken() ? "—" : formatCost(status()!.todayCost)}</span>}>
         <span class="ocm-name">DeepSeek</span>
         <span class="ocm-cost">{loading() || dbBroken() ? "—" : formatCost(status()!.todayCost)}</span>
         <span class="ocm-sep">·</span>
@@ -292,7 +292,7 @@ export default Plugin.define({
         <Chip
           status={status}
           fallbackError={fallbackError}
-          compact={input.compact}
+          compact={() => input.compact}
           zh={zh}
         />
       ),
