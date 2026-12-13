@@ -1,6 +1,6 @@
 {
   "name": "opencode-cost-meter",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "description": "DeepSeek cost, balance and peak-hour meter for OpenCode Desktop 2.x",
   "type": "module",
   "license": "MIT",

@@ -5,15 +5,15 @@ Object.defineProperties(exports,{__esModule:{value:!0},[Symbol.toStringTag]:{val
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 22px;
+  height: 24px;
   margin: 0;
-  padding: 0 7px;
+  padding: 0 8px;
   border: 1px solid transparent;
   border-radius: 6px;
   background: transparent;
   color: var(--v2-text-text-muted, #8b949e);
   font-family: inherit;
-  font-size: 10.5px;
+  font-size: 12px;
   line-height: 1;
   font-variant-numeric: tabular-nums;
   letter-spacing: .005em;
