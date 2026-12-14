@@ -1,5 +1,5 @@
-import { Show, createSignal, onCleanup, type Accessor } from "solid-js"
-import { Command, Plugin, Slot, Style } from "@opencode/plugin/gui"
+import { Show, createSignal, onCleanup, type Accessor, type Component } from "solid-js"
+import { Command, Plugin, Slot, Style, type UiTooltipProps } from "@opencode/plugin/gui"
 
 import { CostMeter, type Status } from "./contract.js"
 import { snapshot } from "./data.js"
@@ -33,6 +33,7 @@ const CSS = `
   user-select: none;
   cursor: pointer;
   text-align: left;
+  -webkit-app-region: no-drag;
   opacity: .82;
   transition: opacity .12s ease, background .12s ease, border-color .12s ease;
 }
@@ -174,6 +175,7 @@ interface ChipProps {
   readonly compact: Accessor<boolean>
   readonly zh: Accessor<boolean>
   readonly onOpen: () => void
+  readonly Tooltip: Component<UiTooltipProps>
 }
 
 function Chip(props: ChipProps) {
@@ -238,15 +240,17 @@ function Chip(props: ChipProps) {
     return parts.join(" · ")
   }
 
+  const Tooltip = props.Tooltip
+
   return (
-    <button
-      type="button"
-      class="ocm-chip"
-      classList={{ "ocm-peak": peak(), "ocm-skeleton": loading() }}
-      title={title()}
-      aria-label={title()}
-      onClick={props.onOpen}
-    >
+    <Tooltip value={title()} placement="bottom">
+      <button
+        type="button"
+        class="ocm-chip"
+        classList={{ "ocm-peak": peak(), "ocm-skeleton": loading() }}
+        aria-label={title()}
+        onClick={props.onOpen}
+      >
       <Show when={!props.compact()} fallback={<span class="ocm-cost">{loading() || dbBroken() ? "—" : formatCost(status()!.todayCost)}</span>}>
         <span class="ocm-cost">{loading() || dbBroken() ? "—" : formatCost(status()!.todayCost)}</span>
         <span class="ocm-sep">·</span>
@@ -264,8 +268,9 @@ function Chip(props: ChipProps) {
         <span class="ocm-count">
           {loading() ? "" : formatCountdown(status()!.nextChangeAt, status()!.updatedAt)}
         </span>
-      </Show>
-    </button>
+        </Show>
+      </button>
+    </Tooltip>
   )
 }
 
@@ -312,6 +317,7 @@ export default Plugin.define({
           compact={() => input.compact}
           zh={zh}
           onOpen={() => ctx.system.openExternal("https://platform.deepseek.com/")}
+          Tooltip={ctx.ui.Tooltip}
         />
       ),
     })
