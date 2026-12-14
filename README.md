@@ -1,4 +1,4 @@
-# opencode-cost-meter
+# opencode-cost-meter (For DeepSeek API only)
 
 DeepSeek 的实时费用、余额和峰谷时段，收在 OpenCode Desktop 2.x 会话标题栏右侧的一枚低调状态 chip 里。
 
