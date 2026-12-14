@@ -27,7 +27,7 @@ DeepSeek 的实时费用、余额和峰谷时段，收在 OpenCode Desktop 2.x �
 
 ## 安装
 
-需要 macOS 上的 OpenCode Desktop **2.x**，并已在 OpenCode 中配置 DeepSeek 官方 API Key。
+需要 OpenCode Desktop **2.x**（macOS 或 Windows），并已在 OpenCode 中配置 DeepSeek 官方 API Key。
 
 ```sh
 opencode plugin add github:astronautJack/opencode-cost-meter
@@ -52,7 +52,7 @@ chip 默认显示。点击 chip 打开 <https://platform.deepseek.com/>；命令
 ## 数据与隐私
 
 - 用量直接读取本机 OpenCode 的 SQLite 数据库（`~/.local/share/opencode/opencode.db`），不经过任何第三方。
-- API Key 从 `DEEPSEEK_API_KEY`、`~/.local/share/opencode/account.json` 或 `~/.local/share/opencode/auth.json` 读取，只发送到 `https://api.deepseek.com/user/balance`。
+- API Key 优先取 `DEEPSEEK_API_KEY`，否则读 OpenCode 本地凭据库（`opencode.db` 的 `credential` 表，`integration_id` 为 `deepseek`），再回退到旧版 `account.json` / `auth.json`。Key 只发送到 `https://api.deepseek.com/user/balance`。
 - 费用是估算值：按每条消息的模型、tokens 和请求时间套用 DeepSeek 官方人民币价目表。实际扣费以官方账单为准。
 - 不写数据库，不上传数据，无遥测。
 
@@ -105,11 +105,21 @@ npm install --no-save @opencode/plugin@2.5.1 @opencode/client@2.5.1 \
 
 `dist/gui-experimental.cjs` 是 GUI 插件包（必须提交），`dist/server.js` 是极小的服务端入口。GUI 使用 `@opencode/plugin/gui` 的 `session.header` slot；费用和余额在 Electron 主进程中读取，经 Ipc 传给窗口。
 
+## Windows 说明
+
+OpenCode 在 Windows 上也使用 XDG 风格的数据目录：`%USERPROFILE%\.local\share\opencode`，凭据在 `opencode.db` 的 `credential` 表里。如果仍提示未找到 API Key，可以显式设置环境变量：
+
+```powershell
+$env:DEEPSEEK_API_KEY = "sk-..."
+```
+
+然后重启 OpenCode Desktop。
+
 ## 已知限制
 
 - 只处理 OpenCode 中 provider id 为 `deepseek` 的官方 API 用量；`opencode-go`、SiliconFlow 等中转或第三方 DeepSeek 不计入。
 - 这是估算，不是官方账单；峰谷切换按请求创建时间计算。
-- 目前只在 macOS + OpenCode Desktop 2.5.1 上验证；Windows/Linux 未测试。
+- macOS + OpenCode Desktop 2.5.1 已验证；Windows 已适配 SQLite `credential` 凭据和 `%USERPROFILE%\.local\share\opencode` 路径，仍需更多实机验证。
 - 内置节假日表到 2027 年；新一年安排公布后需要更新，或用 `DEEPSEEK_HOLIDAYS` 覆盖。
 
 ## License

@@ -67,9 +67,49 @@ function readJSON(path: string): unknown {
   }
 }
 
+/**
+ * OpenCode 2.x stores credentials in the local SQLite `credential` table.
+ * account.json/auth.json are legacy homes kept for older installs.
+ */
+function keyFromDatabase(): string | undefined {
+  const path = databasePath()
+  if (!existsSync(path)) return undefined
+  let db: DatabaseSync | undefined
+  try {
+    db = new DatabaseSync(path, { readOnly: true, timeout: 3_000 })
+    const rows = db
+      .prepare(
+        "SELECT value FROM credential WHERE integration_id IN ('deepseek', 'deepseek-official') ORDER BY COALESCE(active, 0) DESC, time_created DESC LIMIT 10",
+      )
+      .all() as Array<{ value?: unknown }>
+    for (const row of rows) {
+      if (row.value === undefined || row.value === null) continue
+      const raw =
+        typeof row.value === "string" ? row.value : new TextDecoder().decode(row.value as Uint8Array)
+      try {
+        const value = JSON.parse(raw) as { type?: string; key?: string }
+        if ((value.type === "key" || value.type === "api") && typeof value.key === "string") {
+          const key = value.key.trim()
+          if (key) return key
+        }
+      } catch {
+        // A malformed row is not a usable key; try the next one.
+      }
+    }
+  } catch {
+    // No credential table on older installs.
+  } finally {
+    db?.close()
+  }
+  return undefined
+}
+
 function deepseekKey(): string | undefined {
   const fromEnv = process.env.DEEPSEEK_API_KEY?.trim()
   if (fromEnv) return fromEnv
+
+  const fromDatabase = keyFromDatabase()
+  if (fromDatabase) return fromDatabase
 
   const account = readJSON(join(opencodeDir(), "account.json")) as
     | { accounts?: Record<string, unknown> }
@@ -81,7 +121,7 @@ function deepseekKey(): string | undefined {
         serviceID?: string
         credential?: { type?: string; key?: string }
       }
-      if (item.serviceID !== "deepseek") continue
+      if (item.serviceID !== "deepseek" && item.serviceID !== "deepseek-official") continue
       if (item.credential?.type !== "api") continue
       const key = item.credential.key?.trim()
       if (key) return key
@@ -91,7 +131,7 @@ function deepseekKey(): string | undefined {
   const auth = readJSON(join(opencodeDir(), "auth.json")) as
     | Record<string, { type?: string; key?: string } | undefined>
     | undefined
-  const legacy = auth?.deepseek
+  const legacy = auth?.deepseek ?? auth?.["deepseek-official"]
   if (legacy?.type === "api" && legacy.key?.trim()) return legacy.key.trim()
   return undefined
 }
