@@ -56,6 +56,7 @@ export function totalTokens(usage: TokenUsage): number {
 
 const BEIJING_OFFSET_MS = 8 * 60 * 60 * 1000
 const MINUTE_MS = 60 * 1000
+const HOUR_MS = 60 * MINUTE_MS
 /** A week plus a day: enough to cross a long weekend or holiday. */
 const SCAN_MINUTES = 8 * 24 * 60
 
@@ -81,6 +82,31 @@ export function beijingDayStart(ms: number): number {
   const shifted = new Date(ms + BEIJING_OFFSET_MS)
   const midnight = Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate())
   return midnight - BEIJING_OFFSET_MS
+}
+
+/**
+ * The peak windows of the Beijing day containing `now`, clipped to
+ * [day start, now + 1). Empty on weekends and Chinese public holidays.
+ */
+export function peakWindowsToday(
+  now: number,
+  holidays: ReadonlySet<string>,
+): Array<readonly [number, number]> {
+  const start = beijingDayStart(now)
+  const end = now + 1
+  const windows: Array<readonly [number, number]> = []
+  for (const [fromHour, toHour] of [
+    [9, 12],
+    [14, 18],
+  ] as const) {
+    const from = start + fromHour * HOUR_MS
+    const to = start + toHour * HOUR_MS
+    if (!isPeak(from + MINUTE_MS, holidays)) continue
+    const a = Math.max(from, start)
+    const b = Math.min(to, end)
+    if (a < b) windows.push([a, b])
+  }
+  return windows
 }
 
 /**

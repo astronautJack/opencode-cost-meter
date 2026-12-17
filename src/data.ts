@@ -17,6 +17,7 @@ import {
   beijingDayStart,
   costCny,
   isPeak,
+  peakWindowsToday,
   phaseInfo,
   totalTokens,
   type TokenUsage,
@@ -36,7 +37,24 @@ interface BalanceResult {
 const BALANCE_TTL_MS = 60_000
 const BALANCE_URL = "https://api.deepseek.com/user/balance"
 
-let balanceCache: { at: number; value: Balance | null } = { at: 0, value: null }
+/** The part of a remote server endpoint main needs to call its REST API. */
+export interface RemoteEndpoint {
+  readonly url: string
+  readonly headers: Readonly<Record<string, string>>
+}
+
+/** Where this snapshot's usage and credentials come from. */
+export type SnapshotSource =
+  | { readonly kind: "local" }
+  | { readonly kind: "remote"; readonly endpoint: RemoteEndpoint }
+  /** The server was listed by a window but main does not know its endpoint. */
+  | { readonly kind: "missing" }
+
+let balanceCache: { key: string; at: number; value: Balance | null } = {
+  key: "",
+  at: 0,
+  value: null,
+}
 
 function dataHome(): string {
   return process.env.XDG_DATA_HOME || join(homedir(), ".local", "share")
@@ -136,19 +154,54 @@ function deepseekKey(): string | undefined {
   return undefined
 }
 
-async function refreshBalance(force: boolean): Promise<BalanceResult> {
-  const fresh = Date.now() - balanceCache.at < BALANCE_TTL_MS
-  if (!force && fresh && balanceCache.at > 0) {
-    return { value: balanceCache.value, stale: false, error: null }
-  }
-
-  const key = deepseekKey()
-  if (!key) {
-    return {
-      value: balanceCache.value,
-      stale: balanceCache.value !== null,
-      error: "no_key",
+function credentialKey(value: unknown): string | undefined {
+  let parsed: unknown = value
+  if (typeof value === "string") {
+    try {
+      parsed = JSON.parse(value)
+    } catch {
+      return undefined
     }
+  }
+  if (!parsed || typeof parsed !== "object") return undefined
+  const item = parsed as { type?: unknown; key?: unknown }
+  if ((item.type === "key" || item.type === "api") && typeof item.key === "string") {
+    const key = item.key.trim()
+    if (key) return key
+  }
+  return undefined
+}
+
+function keyFromRemoteCredentials(body: unknown): string | undefined {
+  const list = Array.isArray(body)
+    ? body
+    : (body as { data?: unknown } | undefined)?.data
+  if (!Array.isArray(list)) return undefined
+  const entries = list
+    .filter(
+      (item): item is { active?: unknown; value?: unknown; integrationID?: unknown } =>
+        !!item &&
+        typeof item === "object" &&
+        ((item as { integrationID?: unknown }).integrationID === "deepseek" ||
+          (item as { integrationID?: unknown }).integrationID === "deepseek-official"),
+    )
+    .sort((a, b) => Number(Boolean(b.active)) - Number(Boolean(a.active)))
+  for (const entry of entries) {
+    const key = credentialKey(entry.value)
+    if (key) return key
+  }
+  return undefined
+}
+
+async function refreshBalance(force: boolean, key: string | undefined): Promise<BalanceResult> {
+  if (!key) {
+    const previous = balanceCache.value
+    return { value: previous, stale: previous !== null, error: "no_key" }
+  }
+  const cached = balanceCache.key === key ? balanceCache : { key, at: 0, value: null }
+  const fresh = Date.now() - cached.at < BALANCE_TTL_MS
+  if (!force && fresh && cached.at > 0) {
+    return { value: cached.value, stale: false, error: null }
   }
 
   try {
@@ -173,15 +226,51 @@ async function refreshBalance(force: boolean): Promise<BalanceResult> {
     const amount = Number(info?.total_balance)
     if (!Number.isFinite(amount)) throw new Error("balance missing")
     const value = { amount, currency: info?.currency || "CNY" }
-    balanceCache = { at: Date.now(), value }
+    balanceCache = { key, at: Date.now(), value }
     return { value, stale: false, error: null }
   } catch {
     return {
-      value: balanceCache.value,
-      stale: balanceCache.value !== null,
+      value: cached.value,
+      stale: cached.value !== null,
       error: "balance",
     }
   }
+}
+
+function endpointURL(
+  endpoint: RemoteEndpoint,
+  path: string,
+  query?: Record<string, string | number | undefined>,
+): URL {
+  const base = new URL(endpoint.url)
+  if (!base.pathname.endsWith("/")) base.pathname += "/"
+  const url = new URL(path.replace(/^\//, ""), base)
+  if (query) {
+    for (const [key, value] of Object.entries(query)) {
+      if (value !== undefined) url.searchParams.set(key, String(value))
+    }
+  }
+  return url
+}
+
+async function serverJSON(
+  endpoint: RemoteEndpoint,
+  path: string,
+  query?: Record<string, string | number | undefined>,
+): Promise<unknown> {
+  const response = await fetch(endpointURL(endpoint, path, query), {
+    headers: { ...endpoint.headers, Accept: "application/json" },
+    signal: AbortSignal.timeout(10_000),
+  })
+  if (!response.ok) throw new Error(`server HTTP ${response.status}`)
+  return response.json()
+}
+
+async function remoteDeepseekKey(endpoint: RemoteEndpoint): Promise<string | undefined> {
+  const fromEnv = process.env.DEEPSEEK_API_KEY?.trim()
+  if (fromEnv) return fromEnv
+  const body = await serverJSON(endpoint, "api/credential")
+  return keyFromRemoteCredentials(body)
 }
 
 interface MessageRow {
@@ -245,6 +334,104 @@ function usageOf(tokens: unknown): TokenUsage {
   }
 }
 
+function addUsage(a: TokenUsage, b: TokenUsage): TokenUsage {
+  return {
+    input: a.input + b.input,
+    output: a.output + b.output,
+    reasoning: a.reasoning + b.reasoning,
+    cacheRead: a.cacheRead + b.cacheRead,
+    cacheWrite: a.cacheWrite + b.cacheWrite,
+  }
+}
+
+function subtractUsage(a: TokenUsage, b: TokenUsage): TokenUsage {
+  return {
+    input: Math.max(0, a.input - b.input),
+    output: Math.max(0, a.output - b.output),
+    reasoning: Math.max(0, a.reasoning - b.reasoning),
+    cacheRead: Math.max(0, a.cacheRead - b.cacheRead),
+    cacheWrite: Math.max(0, a.cacheWrite - b.cacheWrite),
+  }
+}
+
+function collectRemoteUsage(body: unknown): {
+  byModel: Map<string, TokenUsage>
+  calls: number
+} {
+  const data = (
+    body && typeof body === "object" && "data" in body
+      ? (body as { data?: unknown }).data
+      : body
+  ) as { models?: unknown } | undefined
+  const byModel = new Map<string, TokenUsage>()
+  let calls = 0
+  const models = Array.isArray(data?.models) ? data.models : []
+  for (const raw of models) {
+    if (!raw || typeof raw !== "object") continue
+    const entry = raw as {
+      model?: { id?: unknown; providerID?: unknown }
+      tokens?: unknown
+      steps?: unknown
+    }
+    if (entry.model?.providerID !== "deepseek") continue
+    const modelID =
+      typeof entry.model.id === "string" && entry.model.id ? entry.model.id : "deepseek-flash"
+    const usage = usageOf(entry.tokens)
+    calls += number(entry.steps)
+    const previous = byModel.get(modelID)
+    byModel.set(modelID, previous ? addUsage(previous, usage) : usage)
+  }
+  return { byModel, calls }
+}
+
+/**
+ * Ask a remote OpenCode server for today's DeepSeek usage through its stats
+ * API: one call for the whole day and one per peak window, then price the
+ * difference at off-peak rates and the peak slices at peak rates. Splitting by
+ * time window keeps the estimate exact without downloading every message.
+ */
+async function remoteToday(
+  endpoint: RemoteEndpoint,
+  now: number,
+  holidaysSet: ReadonlySet<string>,
+): Promise<{ tokens: number; cost: number; calls: number }> {
+  const start = beijingDayStart(now)
+  const end = now + 1
+  const windows = peakWindowsToday(now, holidaysSet)
+  const query = (from: number, to: number) => ({
+    from,
+    to,
+    timezone: "Asia/Shanghai",
+    tools: "none" as const,
+  })
+  const [totalBody, ...peakBodies] = await Promise.all([
+    serverJSON(endpoint, "api/experimental/session/stats", query(start, end)),
+    ...windows.map(([from, to]) =>
+      serverJSON(endpoint, "api/experimental/session/stats", query(from, to)),
+    ),
+  ])
+
+  const total = collectRemoteUsage(totalBody)
+  const peakByModel = new Map<string, TokenUsage>()
+  for (const body of peakBodies) {
+    for (const [modelID, usage] of collectRemoteUsage(body).byModel) {
+      const previous = peakByModel.get(modelID)
+      peakByModel.set(modelID, previous ? addUsage(previous, usage) : usage)
+    }
+  }
+
+  const zero = usageOf(undefined)
+  let tokens = 0
+  let cost = 0
+  for (const [modelID, usage] of total.byModel) {
+    const peakUsage = peakByModel.get(modelID) ?? zero
+    tokens += totalTokens(usage)
+    cost += costCny(subtractUsage(usage, peakUsage), modelID, false)
+    cost += costCny(peakUsage, modelID, true)
+  }
+  return { tokens, cost, calls: total.calls }
+}
+
 function today(): { tokens: number; cost: number; calls: number } {
   const now = Date.now()
   const start = beijingDayStart(now)
@@ -290,21 +477,45 @@ function today(): { tokens: number; cost: number; calls: number } {
   return { tokens, cost, calls }
 }
 
-export async function snapshot(forceBalance = false): Promise<Status> {
+export async function snapshot(
+  forceBalance = false,
+  source: SnapshotSource = { kind: "local" },
+): Promise<Status> {
   const now = Date.now()
+  const holidaysSet = holidays()
   let usage = { tokens: 0, cost: 0, calls: 0 }
   let error: string | null = null
+  let key: string | undefined
+  let keyFailed = false
 
-  try {
-    usage = today()
-  } catch {
-    error = "db"
+  if (source.kind === "remote") {
+    try {
+      usage = await remoteToday(source.endpoint, now, holidaysSet)
+    } catch {
+      error = "server"
+    }
+    try {
+      key = await remoteDeepseekKey(source.endpoint)
+    } catch {
+      keyFailed = true
+    }
+  } else if (source.kind === "missing") {
+    error = "server"
+  } else {
+    try {
+      usage = today()
+    } catch {
+      error = "db"
+    }
+    key = deepseekKey()
   }
 
-  const balance = await refreshBalance(forceBalance)
+  const balance: BalanceResult = keyFailed
+    ? { value: null, stale: false, error: "balance" }
+    : await refreshBalance(forceBalance, key)
   if (!error && balance.error) error = balance.error
 
-  const phase = phaseInfo(now, holidays())
+  const phase = phaseInfo(now, holidaysSet)
   return {
     updatedAt: now,
     todayTokens: usage.tokens,

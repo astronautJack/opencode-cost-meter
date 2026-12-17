@@ -38,6 +38,14 @@ export type Status = Schema.Schema.Type<typeof StatusSchema>
 export const CostMeter = Ipc.define({
   id: "opencode-cost-meter.status",
   methods: {
-    status: { output: StatusSchema },
+    status: {
+      input: Schema.Struct({
+        /** Window's server id: omitted or "sidecar" reads this machine's database, other servers query their API. */
+        server: Schema.optional(Schema.String),
+        /** Refresh the account balance even when its cache is still fresh. */
+        refresh: Schema.optional(Schema.Boolean),
+      }),
+      output: StatusSchema,
+    },
   },
 })

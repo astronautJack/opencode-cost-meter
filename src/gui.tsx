@@ -1,8 +1,8 @@
-import { Show, createSignal, onCleanup, type Accessor, type Component } from "solid-js"
+import { Show, createEffect, createSignal, onCleanup, type Accessor, type Component } from "solid-js"
 import { Command, Plugin, Slot, Style, type UiTooltipProps } from "@opencode/plugin/gui"
 
 import { CostMeter, type Status } from "./contract.js"
-import { snapshot } from "./data.js"
+import { snapshot, type SnapshotSource } from "./data.js"
 
 /**
  * A small, quiet line in the session header. It sits beside the title and the
@@ -187,8 +187,13 @@ function Chip(props: ChipProps) {
     const value = status()?.balance
     return value !== null && value !== undefined && value < 5
   }
-  const warning = () => lowBalance() || error() === "balance" || error() === "no_key" || status()?.balanceStale
-  const dbBroken = () => error() === "db"
+  const warning = () =>
+    lowBalance() ||
+    error() === "balance" ||
+    error() === "no_key" ||
+    error() === "server" ||
+    status()?.balanceStale
+  const usageBroken = () => error() === "db" || error() === "server"
 
   const errorText = () => {
     switch (error()) {
@@ -198,6 +203,8 @@ function Chip(props: ChipProps) {
         return props.zh() ? "余额刷新失败" : "Balance refresh failed"
       case "db":
         return props.zh() ? "无法读取 OpenCode 数据库" : "Could not read the OpenCode database"
+      case "server":
+        return props.zh() ? "无法读取远程 OpenCode 用量" : "Could not read the remote OpenCode usage"
       case "offline":
         return props.zh() ? "主进程未就绪" : "Main process unavailable"
       default:
@@ -251,8 +258,8 @@ function Chip(props: ChipProps) {
         aria-label={title()}
         onClick={props.onOpen}
       >
-      <Show when={!props.compact()} fallback={<span class="ocm-cost">{loading() || dbBroken() ? "—" : formatCost(status()!.todayCost)}</span>}>
-        <span class="ocm-cost">{loading() || dbBroken() ? "—" : formatCost(status()!.todayCost)}</span>
+      <Show when={!props.compact()} fallback={<span class="ocm-cost">{loading() || usageBroken() ? "—" : formatCost(status()!.todayCost)}</span>}>
+        <span class="ocm-cost">{loading() || usageBroken() ? "—" : formatCost(status()!.todayCost)}</span>
         <span class="ocm-sep">·</span>
         <span class="ocm-balance">
           {loading() || status()?.balance === null || status()?.balance === undefined
@@ -281,29 +288,47 @@ export default Plugin.define({
     const zh = () => ctx.locale.locale().toLowerCase().startsWith("zh")
     const api = ctx.main(CostMeter)
 
-    let inflight = false
-    const load = async () => {
-      if (inflight || ctx.signal.aborted) return
-      inflight = true
-      try {
-        const next = await api.status({ signal: ctx.signal })
-        if (ctx.signal.aborted) return
-        setStatus(next)
-        setFallbackError(null)
-      } catch {
-        if (!ctx.signal.aborted) setFallbackError("offline")
-      } finally {
-        inflight = false
-      }
-    }
+    let refresh: (force: boolean) => void = () => {}
+    let lastServer: string | undefined
+    let first = true
 
-    void load()
-    const timer = setInterval(load, 5_000)
-    const onFocus = () => void load()
-    window.addEventListener("focus", onFocus)
-    onCleanup(() => {
-      clearInterval(timer)
-      window.removeEventListener("focus", onFocus)
+    // The mounted session can live on the local sidecar or on a remote
+    // OpenCode server (for example WSL or another machine). Follow its server
+    // so the meter asks the server that actually owns the session's data.
+    createEffect(() => {
+      const serverId = ctx.sessions.current()?.server.id
+      if (first || serverId !== lastServer) {
+        first = false
+        lastServer = serverId
+        setStatus(undefined)
+        setFallbackError(null)
+      }
+
+      let inflight = false
+      const load = async (force = false) => {
+        if (inflight || ctx.signal.aborted) return
+        inflight = true
+        try {
+          const input = serverId === undefined ? { refresh: force } : { server: serverId, refresh: force }
+          const next = await api.status(input, { signal: ctx.signal })
+          if (ctx.signal.aborted || lastServer !== serverId) return
+          setStatus(next)
+          setFallbackError(null)
+        } catch {
+          if (!ctx.signal.aborted && lastServer === serverId) setFallbackError("offline")
+        } finally {
+          inflight = false
+        }
+      }
+      refresh = (force) => void load(force)
+      void load()
+      const timer = setInterval(() => void load(), 5_000)
+      const onFocus = () => void load()
+      window.addEventListener("focus", onFocus)
+      onCleanup(() => {
+        clearInterval(timer)
+        window.removeEventListener("focus", onFocus)
+      })
     })
 
     ctx.add(Style, CSS)
@@ -326,13 +351,27 @@ export default Plugin.define({
       title: zh() ? "刷新 DeepSeek 费用" : "Refresh DeepSeek cost",
       description: zh() ? "立即重新读取今日用量与余额" : "Re-read today's usage and balance now",
       section: "general",
-      run: () => void load(),
+      run: () => refresh(true),
     })
   },
 
   main(ctx) {
     ctx.provide(CostMeter, {
-      status: () => snapshot(false),
+      status: ({ server, refresh }) => {
+        let source: SnapshotSource = { kind: "local" }
+        if (server && server !== "sidecar") {
+          const endpoint = ctx.serverEndpoints.get(server)
+          if (!endpoint) {
+            source = { kind: "missing" }
+          } else if (!endpoint.sameMachine) {
+            source = {
+              kind: "remote",
+              endpoint: { url: endpoint.url, headers: endpoint.headers },
+            }
+          }
+        }
+        return snapshot(Boolean(refresh), source)
+      },
     })
   },
 })

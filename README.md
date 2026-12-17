@@ -1,6 +1,6 @@
 # opencode-cost-meter (For DeepSeek API only)
 
-DeepSeek 的实时费用、余额和峰谷时段，收在 OpenCode Desktop 2.x 会话标题栏右侧的一枚低调状态 chip 里。
+DeepSeek 的实时费用、余额和峰谷时段，收在 OpenCode Desktop 2.x 会话标题栏右侧的一枚低调状态 chip 里。也支持桌面端连接远端 OpenCode 服务器的场景（例如 macOS 桌面端连接 WSL 或另一台机器上的 opencode）。
 
 ![header chip](preview-chip.png)
 
@@ -51,8 +51,9 @@ chip 默认显示。点击 chip 打开 <https://platform.deepseek.com/>；命令
 
 ## 数据与隐私
 
-- 用量直接读取本机 OpenCode 的 SQLite 数据库（`~/.local/share/opencode/opencode.db`），不经过任何第三方。
-- API Key 优先取 `DEEPSEEK_API_KEY`，否则读 OpenCode 本地凭据库（`opencode.db` 的 `credential` 表，`integration_id` 为 `deepseek`），再回退到旧版 `account.json` / `auth.json`。Key 只发送到 `https://api.deepseek.com/user/balance`。
+- 当前会话运行在本机 OpenCode 服务时，用量直接读取本机 OpenCode 的 SQLite 数据库（`~/.local/share/opencode/opencode.db`），不经过任何第三方。
+- 当前会话运行在远端 OpenCode 服务器时（例如 macOS 连接 WSL），通过桌面端已认证的服务器端点调用该服务器的 `GET /api/experimental/session/stats` 获取今日用量，并用 `GET /api/credential` 读取该服务器上的 DeepSeek 凭据；不读取桌面端本机的数据库。
+- API Key 优先取 `DEEPSEEK_API_KEY`，否则读 OpenCode 凭据（本机为 `opencode.db` 的 `credential` 表，远端为上述服务器 API；`integration_id` 为 `deepseek`），再回退到旧版 `account.json` / `auth.json`。Key 只发送到 `https://api.deepseek.com/user/balance`。
 - 费用是估算值：按每条消息的模型、tokens 和请求时间套用 DeepSeek 官方人民币价目表。实际扣费以官方账单为准。
 - 不写数据库，不上传数据，无遥测。
 
@@ -114,6 +115,15 @@ $env:DEEPSEEK_API_KEY = "sk-..."
 ```
 
 然后重启 OpenCode Desktop。
+
+## 远程 / WSL 说明
+
+macOS 上安装本插件后，如果 OpenCode Desktop 连接的是 WSL 或另一台机器上的 OpenCode 服务，插件会自动跟随当前会话所在的服务器：
+
+- 本机/内置 sidecar 会话：读取本机数据库，行为与之前一致。
+- 远端服务器会话（桌面端 `sameMachine` 为 false，包括 WSL 和本机其他端口上的 OpenCode）：通过该服务器的 HTTP API 查询今日 DeepSeek 用量和凭据，再按同样的峰谷规则估算人民币费用。
+
+不需要在 WSL 里额外安装插件；只要桌面端能正常连接该服务器即可。手动刷新命令会同时绕过余额缓存强制刷新。
 
 ## 已知限制
 
