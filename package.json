@@ -1,7 +1,7 @@
 {
   "name": "opencode-cost-meter",
-  "version": "0.5.0",
-  "description": "DeepSeek cost, balance and peak-hour meter for OpenCode Desktop 2.x",
+  "version": "0.6.0",
+  "description": "DeepSeek cost, balance and peak-hour meter for OpenCode Desktop 2.6+",
   "type": "module",
   "license": "MIT",
   "author": "astronautJack",
@@ -12,10 +12,11 @@
   "homepage": "https://github.com/astronautJack/opencode-cost-meter#readme",
   "exports": {
     ".": "./dist/server.js",
-    "./gui-experimental": "./dist/gui-experimental.cjs"
+    "./gui-experimental": "./gui/plugin.toml"
   },
   "files": [
     "dist",
+    "gui",
     "README.md",
     "LICENSE",
     "preview-chip.png"

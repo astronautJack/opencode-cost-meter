@@ -1,0 +1,10 @@
+#:schema ../node_modules/@opencode/plugin/gui-experimental/plugin.schema.json
+id = "opencode-cost-meter"
+name = "DeepSeek Cost Meter"
+version = "0.6.0"
+contract = "1.20"
+description = "Shows today's DeepSeek cost, account balance, and peak-hour countdown in the session header."
+capabilities = ["network"]
+authors = ["astronautJack"]
+homepage = "https://github.com/astronautJack/opencode-cost-meter"
+license = "MIT"

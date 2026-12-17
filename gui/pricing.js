@@ -6,51 +6,32 @@
  * one million tokens.
  */
 
-export type ModelKind = "flash" | "pro"
-
-export interface Price {
-  /** Cache-hit input. */
-  readonly hit: number
-  /** Cache-miss input. */
-  readonly miss: number
-  /** Output, including reasoning tokens. */
-  readonly out: number
-}
-
-export const OFF_PEAK_CNY: Readonly<Record<ModelKind, Price>> = {
+const OFF_PEAK_CNY = {
   flash: { hit: 0.02, miss: 1, out: 4 },
   pro: { hit: 0.15, miss: 4.5, out: 13.5 },
 }
 
-export interface TokenUsage {
-  readonly input: number
-  readonly output: number
-  readonly reasoning: number
-  readonly cacheRead: number
-  readonly cacheWrite: number
-}
-
-export function modelKind(modelID: string): ModelKind {
-  const id = modelID.trim().toLowerCase()
+function modelKind(modelID) {
+  const id = String(modelID || "").trim().toLowerCase()
   if (id.includes("pro")) return "pro"
   return "flash"
 }
 
-export function priceFor(modelID: string, peak: boolean): Price {
+function priceFor(modelID, peak) {
   const price = OFF_PEAK_CNY[modelKind(modelID)]
   return peak
     ? { hit: price.hit * 2, miss: price.miss * 2, out: price.out * 2 }
     : price
 }
 
-export function costCny(usage: TokenUsage, modelID: string, peak: boolean): number {
+function costCny(usage, modelID, peak) {
   const price = priceFor(modelID, peak)
   const inputCost = usage.input * price.miss + usage.cacheRead * price.hit + usage.cacheWrite * price.miss
   const outputCost = (usage.output + usage.reasoning) * price.out
   return (inputCost + outputCost) / 1_000_000
 }
 
-export function totalTokens(usage: TokenUsage): number {
+function totalTokens(usage) {
   return usage.input + usage.output + usage.reasoning + usage.cacheRead + usage.cacheWrite
 }
 
@@ -60,14 +41,7 @@ const HOUR_MS = 60 * MINUTE_MS
 /** A week plus a day: enough to cross a long weekend or holiday. */
 const SCAN_MINUTES = 8 * 24 * 60
 
-interface BeijingTime {
-  readonly date: string
-  readonly day: number
-  readonly hour: number
-  readonly minute: number
-}
-
-export function beijingTime(ms: number): BeijingTime {
+function beijingTime(ms) {
   const shifted = new Date(ms + BEIJING_OFFSET_MS)
   return {
     date: shifted.toISOString().slice(0, 10),
@@ -78,7 +52,7 @@ export function beijingTime(ms: number): BeijingTime {
 }
 
 /** Epoch milliseconds of 00:00 Beijing time on the day containing `ms`. */
-export function beijingDayStart(ms: number): number {
+function beijingDayStart(ms) {
   const shifted = new Date(ms + BEIJING_OFFSET_MS)
   const midnight = Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate())
   return midnight - BEIJING_OFFSET_MS
@@ -88,17 +62,14 @@ export function beijingDayStart(ms: number): number {
  * The peak windows of the Beijing day containing `now`, clipped to
  * [day start, now + 1). Empty on weekends and Chinese public holidays.
  */
-export function peakWindowsToday(
-  now: number,
-  holidays: ReadonlySet<string>,
-): Array<readonly [number, number]> {
+function peakWindowsToday(now, holidays) {
   const start = beijingDayStart(now)
   const end = now + 1
-  const windows: Array<readonly [number, number]> = []
+  const windows = []
   for (const [fromHour, toHour] of [
     [9, 12],
     [14, 18],
-  ] as const) {
+  ]) {
     const from = start + fromHour * HOUR_MS
     const to = start + toHour * HOUR_MS
     if (!isPeak(from + MINUTE_MS, holidays)) continue
@@ -113,7 +84,7 @@ export function peakWindowsToday(
  * Peak is 09:00-12:00 and 14:00-18:00 Beijing time on weekdays, except
  * Chinese public holidays. Everything else, including weekends, is off-peak.
  */
-export function isPeak(ms: number, holidays: ReadonlySet<string>): boolean {
+function isPeak(ms, holidays) {
   const time = beijingTime(ms)
   if (time.day === 0 || time.day === 6) return false
   if (holidays.has(time.date)) return false
@@ -121,14 +92,7 @@ export function isPeak(ms: number, holidays: ReadonlySet<string>): boolean {
   return (minute >= 9 * 60 && minute < 12 * 60) || (minute >= 14 * 60 && minute < 18 * 60)
 }
 
-export interface PhaseInfo {
-  readonly peak: boolean
-  readonly progress: number
-  readonly nextChangeAt: number
-  readonly nextPeak: boolean
-}
-
-export function phaseInfo(ms: number, holidays: ReadonlySet<string>): PhaseInfo {
+function phaseInfo(ms, holidays) {
   const current = isPeak(ms, holidays)
   let next = Math.floor(ms / MINUTE_MS) * MINUTE_MS
   let previous = next
@@ -154,10 +118,9 @@ export function phaseInfo(ms: number, holidays: ReadonlySet<string>): PhaseInfo 
 /**
  * Chinese public holidays (Beijing dates). Weekends are off-peak already, so
  * only weekday entries change the calculation. Update this list when the
- * State Council publishes a new schedule, or set DEEPSEEK_HOLIDAYS to a
- * comma-separated list of YYYY-MM-DD dates to override it.
+ * State Council publishes a new schedule.
  */
-export const HOLIDAYS_2026_2027: ReadonlySet<string> = new Set([
+const HOLIDAYS_2026_2027 = new Set([
   // 2026
   "2026-01-01",
   "2026-01-02",
@@ -221,3 +184,13 @@ export const HOLIDAYS_2026_2027: ReadonlySet<string> = new Set([
   "2027-10-06",
   "2027-10-07",
 ])
+
+module.exports = {
+  costCny,
+  totalTokens,
+  beijingDayStart,
+  peakWindowsToday,
+  isPeak,
+  phaseInfo,
+  HOLIDAYS_2026_2027,
+}

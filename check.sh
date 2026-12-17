@@ -1,4 +1,6 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")"
-./node_modules/.bin/tsc --noEmit
+for file in gui/init.js gui/data.js gui/format.js gui/pricing.js; do
+  node --check "$file"
+done
